@@ -1,19 +1,33 @@
-# Claude Accounts — Orca plugin
+# Claude Accounts: Orca plugin with per-bot account pinning
+
+A fork of [baroned1707/orca-claude-accounts](https://github.com/baroned1707/orca-claude-accounts)
+by Nguyễn Duy Khương, based on v0.13.0, under the same [MIT license](LICENSE). The account
+switcher, Manage page, sidebar panel and CLI are the original author's work. This fork adds
+**per-bot account pinning** for Orca bots. It is not affiliated with Anthropic, Orca or the
+original author; report problems with the fork
+[here](https://github.com/thuongtin/orca-claude-accounts).
 
 Switch [Claude Code](https://code.claude.com) between several Claude accounts from
-inside [Orca](https://github.com/stablyai/orca) — work, personal, team seats — without
+inside [Orca](https://github.com/stablyai/orca) (work, personal, team seats) without
 logging in and out. Each account uses a one-year token from `claude setup-token`.
 
 ![Manage accounts page](docs/images/manage-dark.png)
 
 - **Switch in one keystroke**; running Claude Code sessions follow the switch.
+- **Pin an Orca bot to an account** (added by this fork): the bot keeps that account while
+  everything else follows the global switch. Set it in the **Pinned Bots** section of the
+  panel or Manage page, or with `claude-accounts bots | bind | unbind | sync`. Needs the
+  [`claude` exec router](#9-pin-bots-to-accounts).
 - **Usage per account**: 5-hour and 7-day usage with reset times, shown by default.
 - **Token check** with Anthropic before saving (uses no quota).
-- **Secure storage**: macOS Keychain, Windows DPAPI, Linux keyring.
+- **Secret storage**: macOS Keychain, Windows DPAPI, Linux keyring. Pinned accounts also
+  need a plain-text copy on disk, see [Security notes](#security-notes).
 - Looks like Orca: the page uses the design tokens of your installed Orca and follows your theme.
 
 > Experimental: built on Orca's plugin API v1 (Orca 1.4.x), which is itself experimental.
-> macOS is tested daily; Linux storage is tested; Windows is untested — reports welcome.
+> The upstream project reports daily testing on macOS, tested Linux storage and untested
+> Windows. The pinning added here has only been used on macOS; the router needs zsh and
+> does not run on Windows.
 
 ---
 
@@ -27,8 +41,9 @@ logging in and out. Each account uses a one-year token from `claude setup-token`
 6. [Switch accounts and watch usage](#6-switch-accounts-and-watch-usage)
 7. [The sidebar panel](#7-the-sidebar-panel)
 8. [Command line](#8-command-line-optional)
-9. [Troubleshooting](#troubleshooting)
-10. [How it works](#how-it-works) · [Where tokens are stored](#where-tokens-are-stored) · [Notes](#notes)
+9. [Pin bots to accounts](#9-pin-bots-to-accounts)
+10. [Uninstall and undo](#10-uninstall-and-undo)
+11. [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Where tokens are stored](#where-tokens-are-stored) · [Security notes](#security-notes) · [Notes](#notes)
 
 ---
 
@@ -63,37 +78,35 @@ For **each** account:
 3. Approve the request in the browser page that opens.
 4. Back in the terminal, copy the printed token. It starts with `sk-ant-oat01-`.
 
-Keep the token private — it gives access to that account's Claude usage. You will
+Keep the token private: it gives access to that account's Claude usage. You will
 paste it into the plugin in step 5; the plugin stores it securely and never shows it again.
 
 ## 3. Install the plugin in Orca
 
-Choose **one** of the two options.
+If the original `claude-accounts` plugin is already installed, disable or remove it first.
+Both use the same data folder, commands and shortcuts. Your saved accounts are kept.
 
-### Option A — install from Git (simplest)
-
-1. In Orca, open **Settings → Plugins**.
-2. Choose to install a plugin from **Git** and enter this URL **including the `#` part**:
-
-   ```
-   https://github.com/baroned1707/orca-claude-accounts.git#v0.13.0
-   ```
-
-   The `#v0.13.0` pins the exact release; Orca requires a tag or commit after `#`.
-3. Enable **Claude Accounts** and approve its permission (it only shows notifications).
-
-### Option B — developer path (easy updates)
+### Option A: clone (needed for pinned bots and the CLI)
 
 ```sh
-git clone --branch v0.13.0 https://github.com/baroned1707/orca-claude-accounts.git
+git clone --branch v0.14.0 https://github.com/thuongtin/orca-claude-accounts.git
 cd orca-claude-accounts
 npm link        # optional: adds the `claude-accounts` command (Node.js 18+)
 ```
 
 Then in Orca: **Settings → Plugins → Developer plugin paths** → add the cloned
-folder, enable **Claude Accounts** and approve its permission.
+folder, enable **Claude Accounts** and approve it. It runs as a trusted worker, which means
+its code has your user account's access to the machine, so read it before approving.
+Keep the folder: Orca and `npm link` run the code from it.
 
-To upgrade later: `git fetch --tags && git checkout v<new version>`.
+To upgrade later: `git fetch --tags && git checkout v<new version>`, then run
+`scripts/install-router.sh` again if you use pinned bots.
+
+### Option B: install from Git (switching only)
+
+In **Settings → Plugins**, install from **Git** with
+`https://github.com/thuongtin/orca-claude-accounts.git#v0.14.0`. This route has not been
+tested for this fork, and it gives you neither the CLI nor the router script.
 
 > Orca asks you to approve the plugin again whenever its keyboard shortcuts change
 > (for example after an upgrade). Until you do, commands report
@@ -109,7 +122,7 @@ Any of these opens the **Manage accounts** page as a tab inside Orca:
 | Command palette | `⌘J` → type **Claude Account: Manage Accounts…** | `Ctrl+Shift+J` → same |
 
 Orca needs an open worktree to show the tab; otherwise the page opens in your
-default browser. `⌘⇧M` is also Orca's default for *New markdown tab* — if that is
+default browser. `⌘⇧M` is also Orca's default for *New markdown tab*. If that is
 what opens, change one of the two in **Settings → Shortcuts**.
 
 ## 5. Add your accounts
@@ -125,7 +138,7 @@ Before saving, the plugin checks the token with Anthropic (no quota used):
 - a **rejected** token is not saved, and the dialog shows why;
 - a token that is **already saved** is refused;
 - a token from the **same organization** as an existing account is saved with a
-  note — normal on Team/Enterprise plans, whose members share one organization.
+  note: normal on Team/Enterprise plans, whose members share one organization.
 
 Repeat for every account.
 
@@ -133,18 +146,18 @@ Repeat for every account.
 
 ![Manage accounts page, light theme](docs/images/manage-light.png)
 
-- **In use** — the account Claude Code uses now: shown at the top, marked with an
+- **In use**: the account Claude Code uses now, shown at the top, marked with an
   accent bar, a filled slot number and an *In use* badge.
-- **Switch** — makes that account the one in use. New *and already running* Claude
+- **Switch**: makes that account the one in use. New *and already running* Claude
   Code sessions use it from their next request; no restart needed.
-- **Usage** — 5-hour and 7-day bars with the time until they reset. Amber means
+- **Usage**: 5-hour and 7-day bars with the time until they reset. Amber means
   80 % or more, red means the limit is reached (*Limit reached*). Usage is read when
   the page opens and every 5 minutes while it is visible.
-- **Badges** — *✓ Valid* / *✕ Invalid* from the last token check, days left on the
+- **Badges**: *✓ Valid* / *✕ Invalid* from the last token check, days left on the
   one-year token (amber from 14 days), and the account's email when it is known.
-- **Row buttons** — refresh usage, check token, edit label, update token, remove.
-- **Header buttons** — *Refresh usage* and *Check all* for every account at once.
-- **Use default login** — removes the token; Claude Code goes back to your normal `/login` session.
+- **Row buttons**: refresh usage, check token, edit label, update token, remove.
+- **Header buttons**: *Refresh usage* and *Check all* for every account at once.
+- **Use default login**: removes the token; Claude Code goes back to your normal `/login` session.
 
 Faster switching without opening the page:
 
@@ -220,6 +233,74 @@ claude-accounts rm 2
 
 ---
 
+## 9. Pin bots to accounts
+
+A pinned bot launches Claude Code with its own account, whatever the global account is.
+Only Claude bots are listed (folders under `~/.orca/bots/` whose `bot.json` has
+`"agent": "claude"`).
+
+Pinning works through a small zsh wrapper named `claude` that sits in front of the real
+one on your `PATH`. It affects **every** `claude` launch from a shell that has this `PATH`,
+not only bots, so check these first:
+
+- The real CLI is at `~/.local/bin/claude` (the native installer's location). If yours is
+  elsewhere (`command -v claude`, run before installing the router), export
+  `ORCA_CLAUDE_REAL_BIN=/full/path/to/claude`. **Without it, the wrapper exits with an
+  error and `claude` stops working.**
+- `zsh` and Node.js 18+ are available.
+
+Install it from the cloned folder:
+
+```sh
+./scripts/install-router.sh     # copies two files into ~/.orca/claude-router-bin
+```
+
+The script does not edit your shell profile. Add this block yourself to `~/.zprofile`
+**and** `~/.zshrc`, after any other line that changes `PATH`:
+
+```sh
+# BEGIN orca-claude-router
+if [ -d "$HOME/.orca/claude-router-bin" ]; then
+  export PATH="$HOME/.orca/claude-router-bin:$PATH"
+fi
+# END orca-claude-router
+```
+
+Restart Orca, check that `command -v claude` in an Orca terminal prints the router path,
+then pin:
+
+```sh
+claude-accounts bots                  # bots and their pinned account
+claude-accounts bind "My Bot" 2       # bot id, folder or name, then slot, label or id
+claude-accounts unbind "My Bot"       # follow the global account again
+claude-accounts sync                  # rewrite the token files for pinned accounts
+```
+
+A change applies from the bot's **next launch**. *Router active* in the panel means the
+router files are installed; it does not prove that the bot's `PATH` reaches them.
+
+If the router cannot read a pinned account's token file or the launch's `--settings` value,
+it starts Claude Code **unpinned**, on the global account. It logs a warning to
+`router.log` in the data folder. Set `ORCA_CLAUDE_ROUTER_BYPASS=1` to skip it for one launch.
+
+## 10. Uninstall and undo
+
+1. Unbind every bot (`claude-accounts bots`, then `claude-accounts unbind <bot>`).
+2. Remove the `orca-claude-router` block from `~/.zprofile` and `~/.zshrc`, and any
+   `ORCA_CLAUDE_REAL_BIN` line you added.
+3. `rm -r ~/.orca/claude-router-bin`, then restart Orca and your terminals.
+4. Switch back to your normal `/login`: `claude-accounts off`. This removes the token from
+   `~/.claude/settings.json`.
+5. To delete the stored tokens, remove each account (`claude-accounts rm <slot>`).
+6. Remove the plugin path (or uninstall it) in **Settings → Plugins**, run
+   `npm unlink -g orca-claude-accounts` if you linked it, and delete the data folder
+   `~/.config/orca-claude-accounts`.
+
+To stop using pinned bots but keep the account switcher, do steps 1 to 3 only.
+Removing a token here does not revoke it at Anthropic.
+
+---
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -229,7 +310,7 @@ claude-accounts rm 2
 | The page opened in my web browser | Orca needs an open worktree to show it as a tab. |
 | *Reconnecting…* / *The account manager is not running* | It stops after 12 hours without an open tab. Run *Manage Accounts…* (`⌘⇧M`) on the computer; open tabs reconnect by themselves. |
 | *token rejected by Anthropic* | The token is wrong, revoked or expired. Create a new one (step 2). |
-| *this token is already saved as …* | You pasted a token that is already stored — check your clipboard holds the new token. |
+| *this token is already saved as …* | You pasted a token that is already stored: check your clipboard holds the new token. |
 | *same organization as …* | Fine on Team/Enterprise plans. Otherwise you probably ran `claude setup-token` while the browser was signed in to that other account. |
 | *⚠ Stored in a plain file* (Linux) | No keyring was available. Start/unlock GNOME Keyring or KWallet, then **Update token** to move it into the keyring. |
 | No email shown | setup-token tokens can't read the profile. The email appears only for accounts also signed in on this computer with `/login`; use a descriptive label instead. |
@@ -243,23 +324,23 @@ Switching writes the selected token to `env.CLAUDE_CODE_OAUTH_TOKEN` in
 it while running**, so new and running sessions use the selected account
 (verified with Claude Code 2.1.292). All sessions share one account at a time.
 
-- **Token check** — `GET /v1/models` with the token: needs a working token, runs no
+- **Token check**: `GET /v1/models` with the token: needs a working token, runs no
   model, uses no quota.
-- **Usage** — setup-token tokens can't call Anthropic's usage API (it needs the
+- **Usage**: setup-token tokens can't call Anthropic's usage API (it needs the
   `user:profile` scope), so each reading sends the smallest model request (Haiku,
   1 output token) and reads the `anthropic-ratelimit-unified-*` headers, the same
   numbers Claude Code uses. Each reading spends a tiny amount of usage.
-- **Email** — the plugin records each token's organization id and shows the email
+- **Email**: the plugin records each token's organization id and shows the email
   when it matches an account signed in on this computer with `/login`.
-- **Sidebar panel** — asks the plugin worker through Orca (`plugin.request`); replies
+- **Sidebar panel**: asks the plugin worker through Orca (`plugin.request`); replies
   hold labels, dates, expiry and usage only, never tokens, emails or organization ids.
   A token typed in the desktop panel travels to the worker through Orca's plugin bridge
   and is not returned.
-- **Manage page** — a small local server running as its own process: bound to
+- **Manage page**: a small local server running as its own process: bound to
   `127.0.0.1`, behind a random 256-bit URL secret, `Host`-checked, JSON-only writes
   with a custom header, never returns tokens; it keeps the same address across
   restarts and exits after 12 hours without an open page.
-- **Theme** — read at runtime from the installed Orca's `resources/app.asar`, so it
+- **Theme**: read at runtime from the installed Orca's `resources/app.asar`, so it
   matches your Orca version, theme and font; system colors if Orca can't be read.
 
 ## Where tokens are stored
@@ -271,18 +352,38 @@ it while running**, so new and running sessions use the selected account
 | Linux | Secret Service keyring (GNOME Keyring, KWallet…) | `secret-tool`, token passed on stdin |
 | Linux, no keyring | `~/.config/orca-claude-accounts/tokens/<id>` | plain file, mode 600, flagged in the UI |
 
+**Pinned accounts are also copied to disk in plain text**, on every platform, including
+macOS where the original is in the Keychain (paths are inside the data folder¹):
+
+| File | Contents | Removed when |
+| --- | --- | --- |
+| `bot-tokens/<accountId>.json` | token of an account that at least one bot is pinned to (file 600, folder 700) | the last bot is unbound, or the account is removed |
+| `runtime-settings/<botId>-<hash>.json` | token merged with the launch's `--settings` (file 600, folder 700) | the next sync (bind, unbind, token update, plugin start) |
+| `bot-bindings.json` | which bot uses which account, no tokens | |
+| `router.log` | bot and account ids, no tokens | |
+
 Tokens never appear in process arguments, the plugin folder, the sidebar panel or
 the page's responses.
 
 | Other file | Contents |
 | --- | --- |
-| `~/.claude/settings.json` → `env.CLAUDE_CODE_OAUTH_TOKEN` | the token of the account **in use**, in plain text — that is where Claude Code reads it |
-| `accounts.json` in the data folder¹ | labels, dates, last check, usage — no tokens |
+| `~/.claude/settings.json` → `env.CLAUDE_CODE_OAUTH_TOKEN` | the token of the account **in use**, in plain text, which is where Claude Code reads it |
+| `accounts.json` in the data folder¹ | labels, dates, last check, usage; no tokens |
 | `server.json` in the data folder¹ | URL of the running Manage page (mode 600) |
 
 ¹ `~/.config/orca-claude-accounts` on macOS/Linux and
-`%USERPROFILE%\AppData\Roaming\orca-claude-accounts` on Windows — fixed paths,
+`%USERPROFILE%\AppData\Roaming\orca-claude-accounts` on Windows. These are fixed paths,
 because Orca starts plugins without `XDG_CONFIG_HOME`/`APPDATA`.
+
+## Security notes
+
+- A setup-token is valid for about a year. Anyone or anything that can read your files as
+  your user can read `~/.claude/settings.json` and the pinned copies above. Mode 600 keeps
+  out other users, not your own processes, including agents running as you.
+- Check that backup and sync tools do not upload `~/.config/orca-claude-accounts`.
+- The router passes a file path to Claude Code, never the token, so tokens stay out of
+  process arguments.
+- To revoke a leaked token, use your Claude account settings. Deleting local files is not enough.
 
 ## Notes
 
@@ -293,8 +394,10 @@ because Orca starts plugins without `XDG_CONFIG_HOME`/`APPDATA`.
 - Remove any `CLAUDE_CODE_OAUTH_TOKEN` exported in your shell profile.
 - Desktop notifications from the Manage page use `osascript` (macOS) and
   `notify-send` (Linux); on Windows the page shows its own messages.
-- Screenshots use made-up demo accounts.
+- Screenshots use made-up demo accounts. They come from the original project and do not
+  show the Pinned Bots section.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Copyright (c) 2026 Nguyễn Duy Khương, original project:
+[baroned1707/orca-claude-accounts](https://github.com/baroned1707/orca-claude-accounts).

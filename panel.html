@@ -289,10 +289,87 @@
         font-size: 10.5px;
         color: var(--muted-fg);
       }
+      .section {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+      }
+      .section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .section-head h2 {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted-fg);
+      }
+      .section-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      .bot-list {
+        display: grid;
+        gap: 6px;
+      }
+      .bot-row {
+        padding: 7px 9px;
+        border: 1px solid var(--border);
+        border-radius: calc(var(--radius) - 2px);
+        background: var(--card);
+      }
+      .bot-row.pinned {
+        border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+        background: color-mix(in srgb, var(--primary) 6%, var(--card));
+      }
+      .bot-main {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .bot-name {
+        min-width: 0;
+        flex: 1;
+        font-weight: 500;
+        word-break: break-word;
+      }
+      select {
+        min-width: 118px;
+        max-width: 165px;
+        min-height: 28px;
+        padding: 0 7px;
+        border: 1px solid var(--border);
+        border-radius: calc(var(--radius) - 2px);
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+      }
+      select:disabled {
+        opacity: 0.6;
+      }
+      .badge.ok {
+        border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+        color: var(--primary);
+      }
       @media (max-width: 250px) {
         .usage {
           grid-template-columns: 1fr;
           gap: 4px;
+        }
+        .bot-main {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        select {
+          max-width: none;
+          width: 100%;
         }
       }
       /* Touch screens (Orca mobile, tablets): larger text and hit areas. */
@@ -302,7 +379,8 @@
           font-size: 14px;
         }
         .btn,
-        input {
+        input,
+        select {
           min-height: 40px;
         }
         .btn.icon {
@@ -420,7 +498,11 @@
         // drawn when the field loses focus. Actions the user just took still render at once.
         function typing() {
           var focused = document.activeElement
-          return !!(focused && focused.tagName === 'INPUT' && document.getElementById('app').contains(focused))
+          return !!(
+            focused &&
+            (focused.tagName === 'INPUT' || focused.tagName === 'SELECT') &&
+            document.getElementById('app').contains(focused)
+          )
         }
 
         function renderUnlessTyping() {
@@ -538,6 +620,9 @@
           var busy = !!pending[key]
           var meta = []
           meta.push(expiryBadge(account))
+          if (account.pinnedCount > 0) {
+            meta.push(badge(account.pinnedCount + ' bot' + (account.pinnedCount === 1 ? '' : 's') + ' pinned'))
+          }
           if (account.checkState === 'invalid') meta.push(badge('token rejected', 'bad'))
 
           var side = [
@@ -609,6 +694,57 @@
           ])
         }
 
+        function botRowView(bot) {
+          var key = 'bot-' + bot.id
+          var busy = !!pending[key]
+          var select = h(
+            'select',
+            {
+              'aria-label': 'Account for ' + bot.name,
+              disabled: busy || !canEdit,
+              onchange: function () {
+                var value = select.value || null
+                select.blur()
+                call('accounts.setBotBinding', { botId: bot.id, accountId: value }, key)
+              }
+            },
+            [h('option', { value: '', text: 'Follow global' })].concat(
+              snapshot.accounts.map(function (account) {
+                return h('option', { value: account.id, text: account.label })
+              })
+            )
+          )
+          select.value = bot.accountId || ''
+          var row = h('div', { class: 'bot-row' + (bot.accountId ? ' pinned' : '') }, [
+            h('div', { class: 'bot-main' }, [
+              h('div', { class: 'bot-name', text: bot.name }),
+              canEdit ? select : badge(bot.accountLabel || 'Follow global', bot.accountId ? 'ok' : '')
+            ])
+          ])
+          if (errors[key]) row.appendChild(h('div', { class: 'error', text: errors[key] }))
+          return row
+        }
+
+        function botsSection() {
+          var bots = Array.isArray(snapshot.bots) ? snapshot.bots : []
+          var pinnedCount = bots.filter(function (b) { return !!b.accountId }).length
+          var routerReady = !!(snapshot.router && snapshot.router.ready)
+          var meta = [badge(pinnedCount + ' pinned')]
+          if (snapshot.router) meta.push(badge(routerReady ? 'Router active' : 'Router missing', routerReady ? 'ok' : 'warn'))
+          var kids = [
+            h('div', { class: 'section-head' }, [
+              h('h2', { text: 'Pinned Bots' }),
+              h('div', { class: 'section-meta' }, meta)
+            ])
+          ]
+          if (!bots.length) {
+            kids.push(h('div', { class: 'empty', text: 'No Claude bots found yet.' }))
+          } else {
+            kids.push(h('div', { class: 'bot-list' }, bots.map(botRowView)))
+          }
+          return h('div', { class: 'section' }, kids)
+        }
+
         function render() {
           var app = document.getElementById('app')
           dirty = false
@@ -673,6 +809,8 @@
           }
           if (canEdit) app.appendChild(addView())
           else if (!none) app.appendChild(h('div', { class: 'note stamp', text: 'Adding or editing tokens is done on your computer.' }))
+
+          app.appendChild(botsSection())
 
           app.appendChild(h('div', { class: 'stamp', text: 'Updated ' + new Date(snapshot.generatedAt).toLocaleTimeString() }))
 

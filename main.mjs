@@ -86,7 +86,9 @@ export default function activate(orca) {
   // Catch up with changes made while the worker was not running, then follow the
   // store (the CLI and the manager page write to it too). A change to settings.json
   // refreshes only when its token changed, because a refresh reads the Keychain.
-  void publisher.refresh()
+  void serial(() => store.syncBotOverlays())
+    .catch((error) => orca.log(`overlay sync failed: ${error?.message ?? error}`))
+    .finally(() => void publisher.refresh())
   const gate = createTokenChangeGate({
     read: () => store.readActiveToken(),
     onChange: () => publisher.refresh()
@@ -95,12 +97,17 @@ export default function activate(orca) {
   for (const watcher of watchers) watcher.close()
   watchers = [
     watchFiles({
-      targets: [{ dir: store.configDir(), names: ['accounts.json'] }],
+      targets: [{ dir: store.configDir(), names: ['accounts.json', 'bot-bindings.json'] }],
       onChange: () => void publisher.refresh()
     }),
     watchFiles({
       targets: [{ dir: dirname(store.claudeSettingsPath()), names: ['settings.json'] }],
       onChange: () => void gate.check()
+    }),
+    watchFiles({
+      targets: [{ dir: store.botsRootDir(), names: [] }],
+      onChange: () => void publisher.refresh(),
+      intervalMs: 120_000
     })
   ]
 

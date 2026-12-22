@@ -347,6 +347,45 @@
         color: var(--muted-foreground);
         font-size: 12px;
       }
+      .bots-section {
+        margin-top: 22px;
+      }
+      .section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .section-head h2 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .bot-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border-top: 1px solid var(--border);
+      }
+      .bot-row:first-child {
+        border-top: 0;
+      }
+      .bot-row.pinned {
+        background: color-mix(in srgb, var(--primary) 6%, transparent);
+      }
+      select {
+        height: 30px;
+        min-width: 160px;
+        padding: 0 8px;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid var(--border);
+        background: var(--background);
+        color: var(--foreground);
+        font: inherit;
+      }
       .alert {
         display: none;
         margin-bottom: 14px;
@@ -569,6 +608,17 @@
       </div>
 
       <div class="list" id="list"></div>
+
+      <section class="bots-section" id="bots-section">
+        <div class="section-head">
+          <h2>Pinned Bots</h2>
+          <div class="meta">
+            <span class="badge" id="bots-count">0 pinned</span>
+            <span class="badge" id="router-status">Router</span>
+          </div>
+        </div>
+        <div class="list" id="bots-list"></div>
+      </section>
 
       <div class="footer">
         <span
@@ -832,6 +882,7 @@
           }
           var meta = el('div', 'meta')
           if (account.active) meta.appendChild(el('span', 'badge inuse', 'In use'))
+          if (account.pinnedCount > 0) meta.appendChild(el('span', 'badge', account.pinnedCount + ' bot' + (account.pinnedCount === 1 ? '' : 's') + ' pinned'))
           var expiryClass = account.daysLeft < 0 ? ' bad' : account.daysLeft <= 14 ? ' warn' : ''
           meta.appendChild(el('span', 'badge' + expiryClass, account.expiry))
           meta.appendChild(checkBadge(account.lastCheck))
@@ -875,6 +926,48 @@
           row.appendChild(actions)
           list.appendChild(row)
         })
+
+        var bots = Array.isArray(state.bots) ? state.bots : []
+        var pinnedTotal = bots.filter(function (b) { return !!b.accountId }).length
+        $('bots-count').textContent = pinnedTotal + ' pinned'
+        var routerReady = !!(state.router && state.router.installed && state.router.resolverPresent)
+        $('router-status').textContent = routerReady ? 'Router active' : 'Router missing'
+        $('router-status').className = 'badge ' + (routerReady ? 'ok' : 'warn')
+        var botsList = $('bots-list')
+        botsList.textContent = ''
+        if (!bots.length) {
+          var noBots = el('div', 'empty')
+          noBots.appendChild(document.createTextNode('No Claude bots found under ~/.orca/bots.'))
+          botsList.appendChild(noBots)
+        } else {
+          bots.forEach(function (bot) {
+            var brow = el('div', 'bot-row' + (bot.accountId ? ' pinned' : ''))
+            var binfo = el('div', 'info')
+            binfo.appendChild(el('div', 'label', bot.name))
+            brow.appendChild(binfo)
+            var select = document.createElement('select')
+            select.setAttribute('aria-label', 'Account for ' + bot.name)
+            var defOpt = document.createElement('option')
+            defOpt.value = ''
+            defOpt.textContent = 'Follow global'
+            select.appendChild(defOpt)
+            state.accounts.forEach(function (account) {
+              var opt = document.createElement('option')
+              opt.value = account.id
+              opt.textContent = account.label
+              select.appendChild(opt)
+            })
+            select.value = bot.accountId || ''
+            select.addEventListener('change', function () {
+              act('bot-bind', { botId: bot.id, accountId: select.value || null }).catch(function (error) {
+                toast(error.message, true)
+                render()
+              })
+            })
+            brow.appendChild(select)
+            botsList.appendChild(brow)
+          })
+        }
       }
 
       function refresh() {

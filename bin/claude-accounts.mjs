@@ -12,7 +12,9 @@ import {
   refreshUsage,
   removeAccount,
   renameAccount,
+  setBotBinding,
   status,
+  syncBotOverlays,
   updateToken,
   useAccount,
   useNext,
@@ -32,6 +34,10 @@ const USAGE = `claude-accounts — switch Claude Code between setup-token accoun
   claude-accounts label <slot|label> <new label>
   claude-accounts rm <slot|label>    delete an account and its stored token
   claude-accounts off                remove the token; Claude Code falls back to /login
+  claude-accounts bots               list discovered Claude bots and their pinned account
+  claude-accounts bind <bot> <acct>  pin a bot (id, folder, or name) to an account
+  claude-accounts unbind <bot>       let a bot follow the global active account
+  claude-accounts sync               re-sync per-bot token overlay files from the secret store
 
 Token input: hidden prompt, or pipe it: pbpaste | claude-accounts add "Work"`
 
@@ -146,6 +152,41 @@ async function main([command, arg, ...rest]) {
     case 'remove': {
       const account = await removeAccount(need([arg, ...rest].join(' '), 'claude-accounts rm <slot|label>'))
       console.log(`Removed "${account.label}".`)
+      return
+    }
+    case 'bots': {
+      const snapshot = await status()
+      if (!snapshot.bots.length) {
+        console.log('No Claude bots found under ~/.orca/bots.')
+        return
+      }
+      for (const bot of snapshot.bots) {
+        const target = bot.accountId
+          ? `pinned → ${bot.accountLabel ?? bot.accountId}${bot.accountMissing ? ' (MISSING account)' : ''}`
+          : 'Follow global'
+        const flag = bot.missing ? ' (bot folder missing)' : ''
+        console.log(`${bot.name.padEnd(26)} ${bot.id}   ${target}${flag}`)
+      }
+      const r = snapshot.router
+      console.log(`\nRouter: installed=${Boolean(r?.installed)} resolver=${Boolean(r?.resolverPresent)} pathReady=${Boolean(r?.pathReady)}`)
+      return
+    }
+    case 'bind': {
+      const botRef = need(arg, 'claude-accounts bind <botId|botName> <slot|label|id>')
+      const accountRef = need(rest.join(' ').trim(), 'claude-accounts bind <botId|botName> <slot|label|id>')
+      const result = await setBotBinding(botRef, accountRef)
+      console.log(`Pinned "${result.bot.name}" → "${result.account.label}".`)
+      return
+    }
+    case 'unbind': {
+      const botRef = need([arg, ...rest].join(' ').trim(), 'claude-accounts unbind <botId|botName>')
+      const result = await setBotBinding(botRef, null)
+      console.log(`Unbound "${result.bot.name}" (now follows global active account).`)
+      return
+    }
+    case 'sync': {
+      const summary = await syncBotOverlays()
+      console.log(`Synced ${summary.syncedAccounts} pinned account overlay(s) for ${summary.boundBots} bound bot(s).`)
       return
     }
     case 'help':

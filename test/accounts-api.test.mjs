@@ -24,7 +24,8 @@ function fakeStore({ gate } = {}) {
     addAccount: record('addAccount'),
     updateToken: record('updateToken'),
     renameAccount: record('renameAccount'),
-    removeAccount: record('removeAccount')
+    removeAccount: record('removeAccount'),
+    setBotBinding: record('setBotBinding')
   }
 }
 
@@ -53,6 +54,7 @@ test('add, rename, update, remove and check reach the store with their arguments
   await api['accounts.updateToken']({ id: 'acct-1', token: 'sk-ant-oat01-def' })
   await api['accounts.check']({ id: 'acct-1' })
   await api['accounts.usage']({})
+  await api['accounts.setBotBinding']({ botId: 'bot-1', accountId: 'acct-1' })
   await api['accounts.remove']({ id: 'acct-1' })
   assert.deepEqual(
     store.calls.filter((call) => !call.endsWith(':start')),
@@ -62,6 +64,7 @@ test('add, rename, update, remove and check reach the store with their arguments
       'updateToken:acct-1,sk-ant-oat01-def',
       'checkAccounts:acct-1',
       'refreshUsage:',
+      'setBotBinding:bot-1,acct-1',
       'removeAccount:acct-1'
     ]
   )
@@ -119,7 +122,8 @@ test('publicMessage keeps the messages the store writes on purpose', () => {
     'unknown account "acct-missing"',
     'several accounts are labeled "Work"; use the slot number',
     'no stored token for "Work"; update its token',
-    'no accounts yet; add one first'
+    'no accounts yet; add one first',
+    'unknown bot "bot-missing"'
   ]
   for (const text of allowed) assert.equal(publicMessage(new Error(text)), text)
 })
