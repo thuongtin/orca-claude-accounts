@@ -70,3 +70,21 @@ test('the panel copy makes no claim it cannot keep', () => {
 test('the remove confirmation does not claim where the token lives', () => {
   assert.ok(!/deleted from this computer/.test(html))
 })
+
+test('both pages count down to a usage reset in days and hours, then hours and minutes', async () => {
+  const manager = await readFile(new URL('../ui/manager.html', import.meta.url), 'utf8')
+  const now = Date.parse('2026-01-01T00:00:00.000Z')
+  const at = (minutes) => new Date(now + minutes * 60000).toISOString()
+  for (const page of [html, manager]) {
+    const source = page.match(/function resetText\(iso, now\) \{[\s\S]*?\n\s*\}(?=\n\n)/)[0]
+    const resetText = vm.runInNewContext(`(${source})`)
+    assert.equal(resetText(at(2 * 1440 + 5 * 60 + 30), now), 'resets in 2d 5h')
+    assert.equal(resetText(at(1440), now), 'resets in 1d 0h')
+    assert.equal(resetText(at(3 * 60 + 12), now), 'resets in 3h 12m')
+    assert.equal(resetText(at(42), now), 'resets in 42m')
+    assert.equal(resetText(at(0.5), now), 'resets in 1m')
+    assert.equal(resetText(at(-1), now), 'reset time passed')
+    assert.equal(resetText(null, now), 'no reset data')
+    assert.match(page, /setInterval\(tickResets,/)
+  }
+})

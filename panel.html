@@ -205,6 +205,8 @@
         grid-template-columns: 1fr 1fr;
         gap: 8px;
         margin-top: 6px;
+        /* Full card width, lined up with the text: slot 18px + gap 9px. */
+        margin-left: 27px;
       }
       .mini-head {
         display: flex;
@@ -227,6 +229,12 @@
         border-radius: 999px;
         background: var(--muted);
         overflow: hidden;
+      }
+      .mini-reset {
+        margin-top: 2px;
+        font-size: 10.5px;
+        color: var(--muted-fg);
+        font-variant-numeric: tabular-nums;
       }
       .mini-fill {
         height: 100%;
@@ -529,6 +537,33 @@
           return badge(account.daysLeft + 'd left')
         }
 
+        // Time left until a usage window resets: "2d 5h", "3h 12m", "42m".
+        function resetText(iso, now) {
+          var ms = Date.parse(iso) - (now === undefined ? Date.now() : now)
+          if (!isFinite(ms)) return 'no reset data'
+          if (ms <= 0) return 'reset time passed'
+          var total = Math.ceil(ms / 60000)
+          var days = Math.floor(total / 1440)
+          var hours = Math.floor((total % 1440) / 60)
+          if (days) return 'resets in ' + days + 'd ' + hours + 'h'
+          return 'resets in ' + (hours ? hours + 'h ' : '') + (total % 60) + 'm'
+        }
+
+        // The node carries its reset time, so the countdown moves without a redraw.
+        function setReset(node, iso) {
+          if (iso) {
+            node.setAttribute('data-reset', iso)
+            node.setAttribute('title', 'Resets ' + new Date(iso).toLocaleString())
+          }
+          node.textContent = resetText(iso)
+          return node
+        }
+
+        function tickResets() {
+          var nodes = document.querySelectorAll('[data-reset]')
+          for (var n = 0; n < nodes.length; n++) nodes[n].textContent = resetText(nodes[n].getAttribute('data-reset'))
+        }
+
         function mini(name, win) {
           var level = !win ? '' : win.percent >= 100 || win.status === 'rejected' ? ' full' : win.percent >= 80 ? ' high' : ''
           var fill = h('div', { class: 'mini-fill' + level })
@@ -538,7 +573,8 @@
               h('span', { text: name }),
               h('span', { class: 'mini-pct' + level, text: win ? win.percent + '%' : '—' })
             ]),
-            h('div', { class: 'mini-track' }, [fill])
+            h('div', { class: 'mini-track' }, [fill]),
+            setReset(h('div', { class: 'mini-reset' }), win && win.resetsAt)
           ])
         }
 
@@ -649,7 +685,6 @@
             h('div', { class: 'label', text: account.label }),
             h('div', { class: 'meta' }, meta)
           ])
-          if (account.usage) info.appendChild(usageView(account.usage))
 
           var row = h('div', { class: 'row' + (account.active ? ' active' : '') }, [
             h('div', { class: 'row-main' }, [
@@ -658,6 +693,7 @@
               h('div', { class: 'meta' }, side)
             ])
           ])
+          if (account.usage) row.appendChild(usageView(account.usage))
           if (errors[key]) row.appendChild(h('div', { class: 'error', text: errors[key] }))
           if (canEdit && openForm && openForm.id === key) row.appendChild(formFor(account))
           return row
@@ -858,6 +894,7 @@
             if (!document.hidden) load()
           })
           load()
+          setInterval(tickResets, 15 * 1000)
         }
       })()
     </script>
