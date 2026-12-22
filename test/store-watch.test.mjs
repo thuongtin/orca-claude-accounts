@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
 import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -131,4 +132,34 @@ test('close stops further events', async () => {
   await delay(200)
   assert.equal(hits, 0)
   await rm(dir, { recursive: true, force: true })
+})
+
+test('a folder that appears later is noticed, and so is the file inside it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'claude-watch-new-'))
+  let hits = 0
+  const homes = () => readdirSync(root).map((name) => ({ dir: join(root, name), names: ['settings.json'] }))
+  const watcher = watchFiles({
+    targets: () => [{ dir: root, names: null }, ...homes()],
+    onChange: () => hits++,
+    debounceMs: 10,
+    intervalMs: 40
+  })
+  const until = async (count) => {
+    for (let i = 0; i < 100 && hits < count; i++) await delay(20)
+    return hits >= count
+  }
+  try {
+    // macOS may still report the creation of the temp folder itself.
+    await delay(200)
+    const before = hits
+    await mkdir(join(root, 'new-profile'))
+    assert.ok(await until(before + 1), 'the new folder')
+    await delay(150)
+    const seen = hits
+    await writeFile(join(root, 'new-profile', 'settings.json'), '{}')
+    assert.ok(await until(seen + 1), 'its settings file')
+  } finally {
+    watcher.close()
+    await rm(root, { recursive: true, force: true })
+  }
 })

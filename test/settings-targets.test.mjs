@@ -78,6 +78,13 @@ test('file permissions are kept, and a token is not left readable by others', { 
   await store.useAccount('one')
   assert.equal(await modeOf(profileFile('a')), 0o600)
   assert.equal(await modeOf(profileFile('b')), 0o600)
+
+  // Applying the same account again repairs a file that was opened up.
+  await chmod(profileFile('a'), 0o644)
+  await chmod(store.claudeSettingsPath(), 0o644)
+  await store.useAccount('one')
+  assert.equal(await modeOf(profileFile('a')), 0o600)
+  assert.equal(await modeOf(store.claudeSettingsPath()), 0o600)
 })
 
 test('a profile linked to ~/.claude/settings.json stays a link', { skip: process.platform === 'win32' }, async () => {

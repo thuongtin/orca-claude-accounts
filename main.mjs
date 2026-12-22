@@ -101,18 +101,18 @@ export default function activate(orca) {
       onChange: () => void publisher.refresh()
     }),
     watchFiles({
-      targets: [dirname(store.claudeSettingsPath()), ...store.profileHomeDirs()].map((dir) => ({
-        dir,
-        names: ['settings.json']
-      })),
+      // A function: Orca adds profiles while the worker runs.
+      targets: () => [
+        { dir: store.orcaProfilesDir(), names: null },
+        ...[dirname(store.claudeSettingsPath()), ...store.profileHomeDirs()].map((dir) => ({
+          dir,
+          names: ['settings.json']
+        }))
+      ],
       onChange: () => void gate.check()
     }),
     watchFiles({
-      // A new profile changes the second folder.
-      targets: [
-        { dir: store.botsRootDir(), names: [] },
-        { dir: store.orcaProfilesDir(), names: [] }
-      ],
+      targets: [{ dir: store.botsRootDir(), names: [] }],
       onChange: () => void publisher.refresh(),
       intervalMs: 120_000
     })
