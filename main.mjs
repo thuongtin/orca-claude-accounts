@@ -60,10 +60,10 @@ export default function activate(orca) {
     if (account) {
       await notify(
         `Claude account → ${account.label}`,
-        'Running and new Claude Code sessions now use this account.'
+        'New Claude Code sessions use it. Reopen open sessions; pinned bots keep their account.'
       )
     } else {
-      await notify('Claude account → default login', 'Token removed; Claude Code falls back to /login.')
+      await notify('Claude account → default login', 'Token removed; new sessions fall back to /login. Reopen open sessions.')
     }
     return { active: account?.label ?? null }
   }
@@ -90,7 +90,7 @@ export default function activate(orca) {
     .catch((error) => orca.log(`overlay sync failed: ${error?.message ?? error}`))
     .finally(() => void publisher.refresh())
   const gate = createTokenChangeGate({
-    read: () => store.readActiveToken(),
+    read: async () => JSON.stringify(await store.readSettingsTokens()),
     onChange: () => publisher.refresh()
   })
   void gate.check() // baseline: the token as it is now
@@ -101,11 +101,18 @@ export default function activate(orca) {
       onChange: () => void publisher.refresh()
     }),
     watchFiles({
-      targets: [{ dir: dirname(store.claudeSettingsPath()), names: ['settings.json'] }],
+      targets: [dirname(store.claudeSettingsPath()), ...store.profileHomeDirs()].map((dir) => ({
+        dir,
+        names: ['settings.json']
+      })),
       onChange: () => void gate.check()
     }),
     watchFiles({
-      targets: [{ dir: store.botsRootDir(), names: [] }],
+      // A new profile changes the second folder.
+      targets: [
+        { dir: store.botsRootDir(), names: [] },
+        { dir: store.orcaProfilesDir(), names: [] }
+      ],
       onChange: () => void publisher.refresh(),
       intervalMs: 120_000
     })
@@ -149,7 +156,8 @@ export default function activate(orca) {
         return {}
       }
       const lines = snapshot.accounts.map(store.accountRow)
-      if (snapshot.drift) lines.push('⚠ settings.json token differs from the active account')
+      if (snapshot.orcaDrift) lines.push('⚠ Orca sessions are on a different account; apply the account again')
+      else if (snapshot.drift) lines.push('⚠ settings.json token differs from the active account')
       await notify(`Claude account: ${snapshot.active?.label ?? 'default login'}`, lines.join('\n'))
       return {}
     })

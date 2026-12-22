@@ -581,7 +581,7 @@
       <header>
         <div>
           <h1>Claude Accounts</h1>
-          <p class="sub">Switch Claude Code between accounts. Running and new sessions follow the switch.</p>
+          <p class="sub">Switch Claude Code between accounts. Reopen open sessions after a switch. Pinned bots keep their own account.</p>
         </div>
         <div class="header-actions">
           <button id="usage-all" title="Read 5-hour and 7-day usage of every account (one tiny request each)">Refresh usage</button>
@@ -598,8 +598,8 @@
       </div>
 
       <div class="alert" id="drift">
-        <code>~/.claude/settings.json</code> holds a different token than the account in use. Switch again
-        to fix it.
+        <span id="drift-text"></span>
+        <button id="reapply">Apply again</button>
       </div>
 
       <div class="current">
@@ -868,6 +868,9 @@
         $('current-dot').className = 'dot' + (active ? ' on' : '')
         $('off').hidden = !active
         $('drift').className = 'alert' + (state.drift ? ' show' : '')
+        $('drift-text').textContent = state.orcaDrift
+          ? 'Orca sessions are on a different account (' + state.orcaDrift + ' of ' + state.orcaProfiles + ' profiles).'
+          : '~/.claude/settings.json holds a different token than the account in use.'
 
         var list = $('list')
         list.textContent = ''
@@ -1104,6 +1107,12 @@
       })
       $('add').addEventListener('click', function () {
         openDialog('add')
+      })
+      $('reapply').addEventListener('click', function () {
+        var id = state.activeId
+        act(id ? 'switch' : 'off', id ? { id: id } : undefined).catch(function (error) {
+          toast(error.message, true)
+        })
       })
       $('off').addEventListener('click', function () {
         act('off').catch(function (error) {
