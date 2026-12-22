@@ -752,16 +752,31 @@
         return badge
       }
 
-      function resetText(iso) {
-        if (!iso) return ''
-        var ms = Date.parse(iso) - Date.now()
-        if (ms <= 0) return 'resets now'
-        // Round to whole minutes first so 47h 59.6m reads 48h 0m, never 47h 60m.
-        var total = Math.round(ms / 60000)
-        var h = Math.floor(total / 60)
-        var m = total % 60
-        if (h >= 48) return 'resets ' + new Date(iso).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
-        return 'resets in ' + (h ? h + 'h ' : '') + m + 'm'
+      // Time left until a usage window resets: "2d 5h", "3h 12m", "42m".
+      function resetText(iso, now) {
+        var ms = Date.parse(iso) - (now === undefined ? Date.now() : now)
+        if (!isFinite(ms)) return 'no reset data'
+        if (ms <= 0) return 'reset time passed'
+        var total = Math.ceil(ms / 60000)
+        var days = Math.floor(total / 1440)
+        var hours = Math.floor((total % 1440) / 60)
+        if (days) return 'resets in ' + days + 'd ' + hours + 'h'
+        return 'resets in ' + (hours ? hours + 'h ' : '') + (total % 60) + 'm'
+      }
+
+      // The node carries its reset time, so the countdown moves without a redraw.
+      function setReset(node, iso) {
+        if (iso) {
+          node.setAttribute('data-reset', iso)
+          node.setAttribute('title', 'Resets ' + new Date(iso).toLocaleString())
+        }
+        node.textContent = resetText(iso)
+        return node
+      }
+
+      function tickResets() {
+        var nodes = document.querySelectorAll('[data-reset]')
+        for (var n = 0; n < nodes.length; n++) nodes[n].textContent = resetText(nodes[n].getAttribute('data-reset'))
       }
 
       function usageBar(name, win) {
@@ -777,7 +792,7 @@
         fill.style.width = pct + '%'
         track.appendChild(fill)
         wrap.appendChild(track)
-        wrap.appendChild(el('div', 'ubar-reset', win ? resetText(win.resetsAt) : ''))
+        wrap.appendChild(setReset(el('div', 'ubar-reset'), win && win.resetsAt))
         return wrap
       }
 
@@ -1098,6 +1113,7 @@
 
       refresh().then(autoUsage)
       setInterval(autoUsage, 60 * 1000)
+      setInterval(tickResets, 15 * 1000)
       // Follow Orca theme changes and edits made from the CLI or palette commands.
       setInterval(function () {
         if (!document.hidden && !$('dialog').open) refresh()
