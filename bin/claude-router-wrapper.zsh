@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Transparent exec wrapper for Claude Code that pins Orca bots to configured
-# accounts via `--settings <0600-file>` while preserving PID, signals, and
+# Transparent exec wrapper for Claude Code that pins Orca bots and project
+# folders to configured accounts via `--settings <0600-file>` while preserving PID, signals, and
 # inherited file descriptors (such as Orca's --cli-input-fd7).
 setopt NO_NOMATCH
 
@@ -34,30 +34,37 @@ if (( $# > 0 )); then
   esac
 fi
 
-BINDINGS_FILE="$ROOT_HOME/.config/orca-claude-accounts/bot-bindings.json"
-if [[ ! -f "$BINDINGS_FILE" || ! -r "$RESOLVER" ]]; then
+CONFIG_DIR="$ROOT_HOME/.config/orca-claude-accounts"
+BINDINGS_FILE="$CONFIG_DIR/bot-bindings.json"
+# Exists only while at least one project folder is pinned.
+PROJECTS_FILE="$CONFIG_DIR/project-bindings.json"
+if [[ ( ! -f "$BINDINGS_FILE" && ! -f "$PROJECTS_FILE" ) || ! -r "$RESOLVER" ]]; then
   exec "$REAL_CLAUDE" "$@"
 fi
 
-# Only pay Node startup cost for invocations inside ~/.orca/bots/ or carrying bot-linked-skills/.
-may_be_bot=0
+# Only pay Node startup cost when a project is pinned, or for invocations inside
+# ~/.orca/bots/ or carrying bot-linked-skills/.
+may_be_pinned=0
+if [[ -f "$PROJECTS_FILE" ]]; then
+  may_be_pinned=1
+fi
 case "$PWD/" in
   "$ROOT_HOME/.orca/bots/"*)
-    may_be_bot=1
+    may_be_pinned=1
     ;;
 esac
 
-if (( ! may_be_bot )); then
+if (( ! may_be_pinned )); then
   for arg in "$@"; do
     [[ "$arg" == "--" ]] && break
     if [[ "$arg" == *"bot-linked-skills/"* ]]; then
-      may_be_bot=1
+      may_be_pinned=1
       break
     fi
   done
 fi
 
-if (( ! may_be_bot )); then
+if (( ! may_be_pinned )); then
   exec "$REAL_CLAUDE" "$@"
 fi
 

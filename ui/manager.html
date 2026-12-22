@@ -373,6 +373,16 @@
       .bot-row:first-child {
         border-top: 0;
       }
+      .project-add {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .project-add input {
+        flex: 1;
+        min-width: 220px;
+      }
       .bot-row.pinned {
         background: color-mix(in srgb, var(--primary) 6%, transparent);
       }
@@ -581,7 +591,7 @@
       <header>
         <div>
           <h1>Claude Accounts</h1>
-          <p class="sub">Switch Claude Code between accounts. Reopen open sessions after a switch. Pinned bots keep their own account.</p>
+          <p class="sub">Switch Claude Code between accounts. Reopen open sessions after a switch. Pinned bots and projects keep their own account.</p>
         </div>
         <div class="header-actions">
           <button id="usage-all" title="Read 5-hour and 7-day usage of every account (one tiny request each)">Refresh usage</button>
@@ -618,6 +628,22 @@
           </div>
         </div>
         <div class="list" id="bots-list"></div>
+      </section>
+
+      <section class="bots-section" id="projects-section">
+        <div class="section-head">
+          <h2>Pinned Projects</h2>
+          <div class="meta">
+            <span class="badge" id="projects-count">0 pinned</span>
+          </div>
+        </div>
+        <div class="list" id="projects-list"></div>
+        <form class="project-add" id="project-form">
+          <input id="project-path" placeholder="/path/to/project" aria-label="Project folder" autocomplete="off" spellcheck="false" required />
+          <select id="project-account" aria-label="Account for the new project" required></select>
+          <button type="submit">Pin project</button>
+        </form>
+        <p class="sub">A git project includes all of its worktrees. A pinned bot keeps its own pin.</p>
       </section>
 
       <div class="footer">
@@ -872,6 +898,8 @@
           ? 'Orca sessions are on a different account (' + state.orcaDrift + ' of ' + state.orcaProfiles + ' profiles).'
           : '~/.claude/settings.json holds a different token than the account in use.'
 
+        renderProjects()
+
         var list = $('list')
         list.textContent = ''
         if (!state.accounts.length) {
@@ -900,6 +928,7 @@
           }
           var meta = el('div', 'meta')
           if (account.active) meta.appendChild(el('span', 'badge inuse', 'In use'))
+          if (account.pinnedProjectCount > 0) meta.appendChild(el('span', 'badge', account.pinnedProjectCount + ' project' + (account.pinnedProjectCount === 1 ? '' : 's') + ' pinned'))
           if (account.pinnedCount > 0) meta.appendChild(el('span', 'badge', account.pinnedCount + ' bot' + (account.pinnedCount === 1 ? '' : 's') + ' pinned'))
           var expiryClass = account.daysLeft < 0 ? ' bad' : account.daysLeft <= 14 ? ' warn' : ''
           meta.appendChild(el('span', 'badge' + expiryClass, account.expiry))
@@ -987,6 +1016,58 @@
           })
         }
       }
+
+      function accountOptions(select, emptyText, value) {
+        select.textContent = ''
+        var first = el('option', '', emptyText)
+        first.value = ''
+        select.appendChild(first)
+        state.accounts.forEach(function (account) {
+          var opt = el('option', '', account.label)
+          opt.value = account.id
+          select.appendChild(opt)
+        })
+        select.value = value || ''
+      }
+
+      function renderProjects() {
+        var projects = Array.isArray(state.projects) ? state.projects : []
+        $('projects-count').textContent = projects.length + ' pinned'
+        var box = $('projects-list')
+        box.textContent = ''
+        if (!projects.length) box.appendChild(el('div', 'empty', 'No pinned projects.'))
+        projects.forEach(function (project) {
+          var row = el('div', 'bot-row pinned')
+          var info = el('div', 'info')
+          info.appendChild(el('div', 'label', project.name))
+          info.appendChild(el('div', 'who', 'in ' + project.parent + (project.missing ? ' (folder missing)' : '')))
+          row.appendChild(info)
+          var select = el('select')
+          select.setAttribute('aria-label', 'Account for project ' + project.name)
+          accountOptions(select, 'Remove pin', project.accountId)
+          select.addEventListener('change', function () {
+            act('project-bind', { project: project.id, accountId: select.value || null }).catch(function (error) {
+              toast(error.message, true)
+              render()
+            })
+          })
+          row.appendChild(select)
+          box.appendChild(row)
+        })
+        var chooser = $('project-account')
+        accountOptions(chooser, 'Choose account', chooser.value)
+      }
+
+      $('project-form').addEventListener('submit', function (event) {
+        event.preventDefault()
+        act('project-bind', { project: $('project-path').value.trim(), accountId: $('project-account').value })
+          .then(function () {
+            $('project-path').value = ''
+          })
+          .catch(function (error) {
+            toast(error.message, true)
+          })
+      })
 
       function refresh() {
         return request('GET', 'state')

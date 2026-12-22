@@ -659,6 +659,9 @@
           if (account.pinnedCount > 0) {
             meta.push(badge(account.pinnedCount + ' bot' + (account.pinnedCount === 1 ? '' : 's') + ' pinned'))
           }
+          if (account.pinnedProjectCount > 0) {
+            meta.push(badge(account.pinnedProjectCount + ' project' + (account.pinnedProjectCount === 1 ? '' : 's') + ' pinned'))
+          }
           if (account.checkState === 'invalid') meta.push(badge('token rejected', 'bad'))
 
           var side = [
@@ -781,6 +784,83 @@
           return h('div', { class: 'section' }, kids)
         }
 
+        function accountSelect(label, value, emptyText, disabled, onchange) {
+          var select = h(
+            'select',
+            { 'aria-label': label, disabled: disabled, onchange: function () { onchange(select) } },
+            [h('option', { value: '', text: emptyText })].concat(
+              snapshot.accounts.map(function (account) {
+                return h('option', { value: account.id, text: account.label })
+              })
+            )
+          )
+          select.value = value || ''
+          return select
+        }
+
+        function projectRowView(project) {
+          var key = 'project-' + project.id
+          var select = accountSelect('Account for project ' + project.name, project.accountId, 'Remove pin', !!pending[key] || !canEdit, function (node) {
+            var value = node.value || null
+            node.blur()
+            call('accounts.setProjectBinding', { project: project.id, accountId: value }, key)
+          })
+          var name = h('div', { class: 'bot-name' }, [
+            h('div', { text: project.name }),
+            h('div', { class: 'hint', text: 'in ' + project.parent + (project.missing ? ' (folder missing)' : '') })
+          ])
+          var row = h('div', { class: 'bot-row pinned' }, [
+            h('div', { class: 'bot-main' }, [name, canEdit ? select : badge(project.accountLabel || 'Unknown account', 'ok')])
+          ])
+          if (errors[key]) row.appendChild(h('div', { class: 'error', text: errors[key] }))
+          return row
+        }
+
+        function projectAddView() {
+          var key = 'project-add'
+          var pathInput = input('project-path', { placeholder: '/path/to/project', 'aria-label': 'Project folder' })
+          var select = accountSelect('Account for the new project', drafts['project-account'], 'Choose account', !!pending[key], function (node) {
+            drafts['project-account'] = node.value
+          })
+          return h('div', { class: 'form' }, [
+            pathInput,
+            h('div', { class: 'hint', text: 'A git project includes all of its worktrees. A pinned bot keeps its own pin.' }),
+            errors[key] ? h('div', { class: 'error', text: errors[key] }) : null,
+            h('div', { class: 'actions' }, [
+              select,
+              h('button', {
+                class: 'btn', text: 'Pin project', disabled: !!pending[key] || !snapshot.accounts.length,
+                onclick: function () {
+                  var project = (drafts['project-path'] || '').trim()
+                  var accountId = drafts['project-account']
+                  if (!project || !accountId) {
+                    errors[key] = 'Enter a folder and choose an account.'
+                    render()
+                    return
+                  }
+                  call('accounts.setProjectBinding', { project: project, accountId: accountId }, key).then(function (ok) {
+                    if (ok) { delete drafts['project-path']; delete drafts['project-account']; render() }
+                  })
+                }
+              })
+            ])
+          ])
+        }
+
+        function projectsSection() {
+          var projects = Array.isArray(snapshot.projects) ? snapshot.projects : []
+          var kids = [
+            h('div', { class: 'section-head' }, [
+              h('h2', { text: 'Pinned Projects' }),
+              h('div', { class: 'section-meta' }, [badge(projects.length + ' pinned')])
+            ])
+          ]
+          if (projects.length) kids.push(h('div', { class: 'bot-list' }, projects.map(projectRowView)))
+          else kids.push(h('div', { class: 'empty', text: 'No pinned projects.' }))
+          if (canEdit) kids.push(projectAddView())
+          return h('div', { class: 'section' }, kids)
+        }
+
         function render() {
           var app = document.getElementById('app')
           dirty = false
@@ -829,7 +909,7 @@
                 h('span', { class: 'dot' + (active ? ' on' : '') }),
                 h('span', { text: active ? active.label : 'Default login (no token)' })
               ]),
-              h('div', { class: 'note', text: 'Reopen sessions that are already open. Pinned bots keep their own account and do not follow Use.' })
+              h('div', { class: 'note', text: 'Reopen sessions that are already open. Pinned bots and projects keep their own account and do not follow Use.' })
             ])
           )
 
@@ -864,6 +944,7 @@
           else if (!none) app.appendChild(h('div', { class: 'note stamp', text: 'Adding or editing tokens is done on your computer.' }))
 
           app.appendChild(botsSection())
+          app.appendChild(projectsSection())
 
           app.appendChild(h('div', { class: 'stamp', text: 'Updated ' + new Date(snapshot.generatedAt).toLocaleTimeString() }))
 

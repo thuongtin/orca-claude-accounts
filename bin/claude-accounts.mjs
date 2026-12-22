@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // CLI companion to the Orca plugin: same store, usable from any terminal.
+import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { openUrl } from '../lib/open-in-orca.mjs'
 import { BACKEND_LABELS } from '../lib/secrets.mjs'
@@ -13,6 +14,7 @@ import {
   removeAccount,
   renameAccount,
   setBotBinding,
+  setProjectBinding,
   status,
   syncBotOverlays,
   updateToken,
@@ -37,7 +39,10 @@ const USAGE = `claude-accounts — switch Claude Code between setup-token accoun
   claude-accounts bots               list discovered Claude bots and their pinned account
   claude-accounts bind <bot> <acct>  pin a bot (id, folder, or name) to an account
   claude-accounts unbind <bot>       let a bot follow the global active account
-  claude-accounts sync               re-sync per-bot token overlay files from the secret store
+  claude-accounts projects           list pinned project folders
+  claude-accounts bind-project <dir> <acct>  pin a project (and all its git worktrees)
+  claude-accounts unbind-project <dir|name>  remove a project pin
+  claude-accounts sync               re-sync pinned token overlay files from the secret store
 
 Token input: hidden prompt, or pipe it: pbpaste | claude-accounts add "Work"`
 
@@ -53,11 +58,11 @@ async function readToken() {
   rl._writeToOutput = (text) => {
     if (!muted) process.stdout.write(text)
   }
-  return new Promise((resolve) => {
+  return new Promise((done) => {
     rl.question('Paste token (sk-ant-oat01-…): ', (answer) => {
       rl.close()
       process.stdout.write('\n')
-      resolve(answer)
+      done(answer)
     })
     muted = true
   })
@@ -80,7 +85,7 @@ async function printList() {
 }
 
 const switched = (account) =>
-  console.log(`Switched to "${account.label}". New sessions use it; reopen open sessions. Pinned bots keep their account.`)
+  console.log(`Switched to "${account.label}". New sessions use it; reopen open sessions. Pinned bots and projects keep their account.`)
 
 function need(value, usage) {
   if (!value) throw new Error(`usage: ${usage}`)
@@ -187,9 +192,33 @@ async function main([command, arg, ...rest]) {
       console.log(`Unbound "${result.bot.name}" (now follows global active account).`)
       return
     }
+    case 'projects': {
+      const snapshot = await status()
+      if (!snapshot.projects.length) console.log('No pinned projects. Add one with: claude-accounts bind-project <dir> <slot|label>')
+      for (const project of snapshot.projects) {
+        const account = `${project.accountLabel ?? project.accountId}${project.accountMissing ? ' (MISSING account)' : ''}`
+        console.log(`${project.path}   pinned → ${account}${project.missing ? ' (folder missing)' : ''}`)
+      }
+      return
+    }
+    case 'bind-project': {
+      const usage = 'claude-accounts bind-project <dir> <slot|label|id>'
+      const dir = resolve(need(arg, usage))
+      const result = await setProjectBinding(dir, need(rest.join(' ').trim(), usage))
+      console.log(`Pinned project ${result.project.path} → "${result.account.label}" (all its worktrees too).`)
+      return
+    }
+    case 'unbind-project': {
+      const ref = need([arg, ...rest].join(' ').trim(), 'claude-accounts unbind-project <dir|name>')
+      // A pinned folder's name wins; anything else is a path, as in bind-project.
+      const named = (await status()).projects.some((project) => project.name.toLowerCase() === ref.toLowerCase())
+      const result = await setProjectBinding(named ? ref : resolve(ref), null)
+      console.log(`Removed the pin of ${result.project.path}.`)
+      return
+    }
     case 'sync': {
       const summary = await syncBotOverlays()
-      console.log(`Synced ${summary.syncedAccounts} pinned account overlay(s) for ${summary.boundBots} bound bot(s).`)
+      console.log(`Synced ${summary.syncedAccounts} pinned account overlay(s) for ${summary.boundBots} bot(s) and ${summary.boundProjects} project(s).`)
       return
     }
     case 'help':
