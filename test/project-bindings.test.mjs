@@ -101,6 +101,35 @@ test('naming a worktree pins the whole project, and unpinning removes the file',
   assert.equal(await tokenFor(worktree), null)
 })
 
+test('a subfolder of a submodule or separate-git-dir checkout pins its top folder', async () => {
+  const { project, other } = await setup()
+  const separate = join(root, 'code', 'separate')
+  await mkdir(join(separate, 'src'), { recursive: true })
+  await mkdir(join(root, 'gitdirs'))
+  git(separate, 'init', '-q', `--separate-git-dir=${join(root, 'gitdirs', 'separate')}`)
+  git(project, '-c', 'protocol.file.allow=always', 'submodule', '-q', 'add', project, 'module')
+  await mkdir(join(project, 'module', 'src'))
+
+  assert.equal((await setProjectBinding(join(separate, 'src'), 'Work', storeApi)).project.path, separate)
+  assert.equal((await setProjectBinding(join(project, 'module', 'src'), 'Work', storeApi)).project.path, join(project, 'module'))
+  assert.equal(await tokenFor(separate), TOKENS['acct-work'])
+  assert.equal(await tokenFor(join(project, 'module')), TOKENS['acct-work'])
+  assert.equal(await tokenFor(project), null)
+  assert.equal(await tokenFor(other), null)
+})
+
+test('unbind-project accepts the relative path that bind-project accepted', async () => {
+  await setup()
+  const cli = new URL('../bin/claude-accounts.mjs', import.meta.url).pathname
+  const env = { ...process.env, HOME: root, CLAUDE_ACCOUNTS_SECRET_BACKEND: 'file', CLAUDE_ACCOUNTS_SKIP_CHECK: '1' }
+  const run = (args, input) => spawnSync(process.execPath, [cli, ...args], { cwd: root, env, input, encoding: 'utf8' })
+  assert.equal(run(['add', 'Work'], `sk-ant-oat01-${'a'.repeat(80)}`).status, 0)
+  assert.equal(run(['bind-project', 'code/my-app', '1']).status, 0)
+  const removed = run(['unbind-project', 'code/my-app'])
+  assert.equal(removed.status, 0, removed.stderr)
+  assert.ok(!existsSync(projectBindingsPath()))
+})
+
 test('a plain folder pin covers what is inside it, including repositories', async () => {
   const { project } = await setup()
   await setProjectBinding(join(root, 'code'), 'Work', storeApi)

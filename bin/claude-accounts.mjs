@@ -210,8 +210,9 @@ async function main([command, arg, ...rest]) {
     }
     case 'unbind-project': {
       const ref = need([arg, ...rest].join(' ').trim(), 'claude-accounts unbind-project <dir|name>')
-      // A bare name is matched against the pinned folders before it is read as a path.
-      const result = await setProjectBinding(ref.startsWith('.') ? resolve(ref) : ref, null)
+      // A pinned folder's name wins; anything else is a path, as in bind-project.
+      const named = (await status()).projects.some((project) => project.name.toLowerCase() === ref.toLowerCase())
+      const result = await setProjectBinding(named ? ref : resolve(ref), null)
       console.log(`Removed the pin of ${result.project.path}.`)
       return
     }
