@@ -60,7 +60,7 @@ export default function activate(orca) {
     if (account) {
       await notify(
         `Claude account → ${account.label}`,
-        'New Claude Code sessions use it. Reopen open sessions; pinned bots keep their account.'
+        'New Claude Code sessions use it. Reopen open sessions; pinned bots and projects keep their account.'
       )
     } else {
       await notify('Claude account → default login', 'Token removed; new sessions fall back to /login. Reopen open sessions.')
@@ -97,7 +97,7 @@ export default function activate(orca) {
   for (const watcher of watchers) watcher.close()
   watchers = [
     watchFiles({
-      targets: [{ dir: store.configDir(), names: ['accounts.json', 'bot-bindings.json'] }],
+      targets: [{ dir: store.configDir(), names: ['accounts.json', 'bot-bindings.json', 'project-bindings.json'] }],
       onChange: () => void publisher.refresh()
     }),
     watchFiles({

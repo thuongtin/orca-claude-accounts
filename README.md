@@ -1,9 +1,9 @@
-# Claude Accounts: Orca plugin with per-bot account pinning
+# Claude Accounts: Orca plugin with per-bot and per-project account pinning
 
 A fork of [baroned1707/orca-claude-accounts](https://github.com/baroned1707/orca-claude-accounts)
 by Nguyễn Duy Khương, based on v0.13.0, under the same [MIT license](LICENSE). The account
 switcher, Manage page, sidebar panel and CLI are the original author's work. This fork adds
-**per-bot account pinning** for Orca bots. It is not affiliated with Anthropic, Orca or the
+**account pinning** for Orca bots and project folders. It is not affiliated with Anthropic, Orca or the
 original author; report problems with the fork
 [here](https://github.com/thuongtin/orca-claude-accounts).
 
@@ -18,6 +18,8 @@ logging in and out. Each account uses a one-year token from `claude setup-token`
   everything else follows the global switch. Set it in the **Pinned Bots** section of the
   panel or Manage page, or with `claude-accounts bots | bind | unbind | sync`. Needs the
   [`claude` exec router](#9-pin-bots-to-accounts).
+- **Pin a project folder to an account** (added by this fork): sessions in that project and
+  all of its git worktrees use the account. See [Pin a project](#pin-a-project).
 - **Usage per account**: 5-hour and 7-day usage with reset times, shown by default.
 - **Token check** with Anthropic before saving (uses no quota).
 - **Secret storage**: macOS Keychain, Windows DPAPI, Linux keyring. Pinned accounts also
@@ -286,9 +288,32 @@ If the router cannot read a pinned account's token file or the launch's `--setti
 it starts Claude Code **unpinned**, on the global account. It logs a warning to
 `router.log` in the data folder. Set `ORCA_CLAUDE_ROUTER_BYPASS=1` to skip it for one launch.
 
+### Pin a project
+
+Use the **Pinned Projects** section of the panel or Manage page, or:
+
+```sh
+claude-accounts bind-project ~/code/my-app 2   # folder, then slot, label or id
+claude-accounts projects                       # pinned folders
+claude-accounts unbind-project my-app          # folder, or its name when unique
+```
+
+- A folder inside a git repository pins the whole repository: the main checkout and every
+  worktree of it, wherever it lives, including worktrees created later. A separate clone
+  is a different repository and needs its own pin.
+- A folder outside git pins everything inside it.
+- Your home folder, and folders that contain it, cannot be pinned.
+- When a bot pin and a project pin both match, **the bot pin wins**. A bot that follows the
+  global account gets the project pin while it works inside that project.
+- The pin covers every `claude` session in the project, including ones you start by hand.
+- It applies from the next launch. Reopen sessions that are already open.
+
+Run `scripts/install-router.sh` again after updating: an older router ignores project pins.
+
 ## 10. Uninstall and undo
 
-1. Unbind every bot (`claude-accounts bots`, then `claude-accounts unbind <bot>`).
+1. Unbind every bot (`claude-accounts bots`, then `claude-accounts unbind <bot>`) and every
+   project (`claude-accounts projects`, then `claude-accounts unbind-project <dir>`).
 2. Remove the `orca-claude-router` block from `~/.zprofile` and `~/.zshrc`, and any
    `ORCA_CLAUDE_REAL_BIN` line you added.
 3. `rm -r ~/.orca/claude-router-bin`, then restart Orca and your terminals.
@@ -365,10 +390,12 @@ macOS where the original is in the Keychain (paths are inside the data folder¹)
 
 | File | Contents | Removed when |
 | --- | --- | --- |
-| `bot-tokens/<accountId>.json` | token of an account that at least one bot is pinned to (file 600, folder 700) | the last bot is unbound, or the account is removed |
+| `bot-tokens/<accountId>.json` | token of an account that at least one bot or project is pinned to (file 600, folder 700) | its last pin is removed, or the account is removed |
 | `runtime-settings/<botId>-<hash>.json` | token merged with the launch's `--settings` (file 600, folder 700) | the next sync (bind, unbind, token update, plugin start) |
+| `runtime-settings/project-<hash>-<hash>.json` | the same, for a project pin | the next sync |
 | `bot-bindings.json` | which bot uses which account, no tokens | |
-| `router.log` | bot and account ids, no tokens | |
+| `project-bindings.json` | pinned folder paths and their account, no tokens | the last project pin is removed |
+| `router.log` | bot ids, hashed project ids and account ids, no tokens or paths | |
 
 Tokens never appear in process arguments, the plugin folder, the sidebar panel or
 the page's responses.
