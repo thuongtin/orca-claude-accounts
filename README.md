@@ -13,7 +13,7 @@ logging in and out. Each account uses a one-year token from `claude setup-token`
 
 ![Manage accounts page](docs/images/manage-dark.png)
 
-- **Switch in one keystroke**; running Claude Code sessions follow the switch.
+- **Switch in one keystroke**; new Claude Code sessions use the new account.
 - **Pin an Orca bot to an account** (added by this fork): the bot keeps that account while
   everything else follows the global switch. Set it in the **Pinned Bots** section of the
   panel or Manage page, or with `claude-accounts bots | bind | unbind | sync`. Needs the
@@ -148,8 +148,11 @@ Repeat for every account.
 
 - **In use**: the account Claude Code uses now, shown at the top, marked with an
   accent bar, a filled slot number and an *In use* badge.
-- **Switch**: makes that account the one in use. New *and already running* Claude
-  Code sessions use it from their next request; no restart needed.
+- **Switch**: makes that account the one in use, for your terminal sessions and for
+  the sessions Orca starts. New sessions use it. Reopen sessions that are already
+  open: they can keep the old account. Pinned bots keep their own account.
+- **Apply again**: shown with a warning when a settings file holds another account,
+  for example an Orca profile created after your last switch.
 - **Usage**: 5-hour and 7-day bars with the time until they reset. Amber means
   80 % or more, red means the limit is reached (*Limit reached*). Usage is read when
   the page opens and every 5 minutes while it is visible.
@@ -290,7 +293,7 @@ it starts Claude Code **unpinned**, on the global account. It logs a warning to
    `ORCA_CLAUDE_REAL_BIN` line you added.
 3. `rm -r ~/.orca/claude-router-bin`, then restart Orca and your terminals.
 4. Switch back to your normal `/login`: `claude-accounts off`. This removes the token from
-   `~/.claude/settings.json`.
+   `~/.claude/settings.json` and from each Orca profile's `settings.json`.
 5. To delete the stored tokens, remove each account (`claude-accounts rm <slot>`).
 6. Remove the plugin path (or uninstall it) in **Settings → Plugins**, run
    `npm unlink -g orca-claude-accounts` if you linked it, and delete the data folder
@@ -320,9 +323,14 @@ Removing a token here does not revoke it at Anthropic.
 ## How it works
 
 Switching writes the selected token to `env.CLAUDE_CODE_OAUTH_TOKEN` in
-`~/.claude/settings.json`. Claude Code reads that file at start-up **and reloads
-it while running**, so new and running sessions use the selected account
-(verified with Claude Code 2.1.292). All sessions share one account at a time.
+`~/.claude/settings.json` and in every existing
+`<Orca data folder>/claude-profiles/*/home/settings.json`. Orca starts its sessions with
+`CLAUDE_CONFIG_DIR` pointing at a profile, so those sessions read the profile's file,
+not the one in `~/.claude`. Only that key changes, the file keeps its permissions
+(group and other access is removed from a file that receives a token), and a profile
+without a `settings.json` is left alone. New sessions use the selected account; a
+session that is already open can keep the old one until you reopen it. All sessions
+except pinned bots share one account at a time.
 
 - **Token check**: `GET /v1/models` with the token: needs a working token, runs no
   model, uses no quota.
@@ -367,7 +375,7 @@ the page's responses.
 
 | Other file | Contents |
 | --- | --- |
-| `~/.claude/settings.json` → `env.CLAUDE_CODE_OAUTH_TOKEN` | the token of the account **in use**, in plain text, which is where Claude Code reads it |
+| `~/.claude/settings.json` and `claude-profiles/*/home/settings.json` in Orca's data folder → `env.CLAUDE_CODE_OAUTH_TOKEN` | the token of the account **in use**, in plain text, which is where Claude Code reads it |
 | `accounts.json` in the data folder¹ | labels, dates, last check, usage; no tokens |
 | `server.json` in the data folder¹ | URL of the running Manage page (mode 600) |
 
@@ -378,7 +386,7 @@ because Orca starts plugins without `XDG_CONFIG_HOME`/`APPDATA`.
 ## Security notes
 
 - A setup-token is valid for about a year. Anyone or anything that can read your files as
-  your user can read `~/.claude/settings.json` and the pinned copies above. Mode 600 keeps
+  your user can read those `settings.json` files and the pinned copies above. Mode 600 keeps
   out other users, not your own processes, including agents running as you.
 - Check that backup and sync tools do not upload `~/.config/orca-claude-accounts`.
 - The router passes a file path to Claude Code, never the token, so tokens stay out of

@@ -71,13 +71,16 @@ async function printList() {
   }
   for (const account of snapshot.accounts) console.log(accountRow(account))
   if (!snapshot.active) console.log('(no token in use: Claude Code uses its /login session)')
-  if (snapshot.drift) {
+  if (snapshot.orcaDrift) {
+    console.log(`⚠ Orca sessions are on a different account (${snapshot.orcaDrift} of ${snapshot.orcaProfiles} profiles). Apply the account again.`)
+  }
+  if (snapshot.personalDrift) {
     console.log('⚠ ~/.claude/settings.json holds a different token than the active account.')
   }
 }
 
 const switched = (account) =>
-  console.log(`Switched to "${account.label}". Running and new Claude Code sessions use it.`)
+  console.log(`Switched to "${account.label}". New sessions use it; reopen open sessions. Pinned bots keep their account.`)
 
 function need(value, usage) {
   if (!value) throw new Error(`usage: ${usage}`)

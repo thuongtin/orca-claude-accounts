@@ -804,7 +804,23 @@
 
           var active = snapshot.accounts.filter(function (a) { return a.active })[0]
           if (snapshot.drift) {
-            app.appendChild(h('div', { class: 'alert', text: '~/.claude/settings.json holds a different token than the account in use.' }))
+            var warning = snapshot.orcaDrift
+              ? 'Orca sessions are on a different account (' + snapshot.orcaDrift + ' of ' + snapshot.orcaProfiles + ' profiles).'
+              : '~/.claude/settings.json holds a different token than the account in use.'
+            app.appendChild(
+              h('div', { class: 'alert' }, [
+                h('div', { text: warning }),
+                h('div', { class: 'actions' }, [
+                  h('button', {
+                    class: 'btn', text: 'Apply again', disabled: !!pending.toolbar,
+                    onclick: function () {
+                      if (active) call('accounts.use', { id: active.id }, 'toolbar')
+                      else call('accounts.useNone', {}, 'toolbar')
+                    }
+                  })
+                ])
+              ])
+            )
           }
           app.appendChild(
             h('div', { class: 'current' }, [
@@ -812,7 +828,8 @@
               h('div', { class: 'v' }, [
                 h('span', { class: 'dot' + (active ? ' on' : '') }),
                 h('span', { text: active ? active.label : 'Default login (no token)' })
-              ])
+              ]),
+              h('div', { class: 'note', text: 'Reopen sessions that are already open. Pinned bots keep their own account and do not follow Use.' })
             ])
           )
 
